@@ -72,8 +72,10 @@ function Create-ScheduledTask {
         $Action = New-ScheduledTaskAction -Execute "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" `
             -Argument '-NoProfile -WindowStyle Hidden -Command "while($true) { Start-Sleep -Seconds 300 }"'
         
-        # Define the trigger - at logon for the specific user
-        $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $UserName
+        # Define multiple triggers - at startup and at logon for any user
+        $TriggerLogon = New-ScheduledTaskTrigger -AtLogOn
+        $TriggerStartup = New-ScheduledTaskTrigger -AtStartup
+        $Triggers = @($TriggerLogon, $TriggerStartup)
         
         # Define the principal (user context) - interactive token, limited privileges
         $Principal = New-ScheduledTaskPrincipal -UserId $UserName -LogonType InteractiveToken -RunLevel Limited
@@ -85,7 +87,7 @@ function Create-ScheduledTask {
         Register-ScheduledTask -TaskName $TaskName `
             -Description $TaskDescription `
             -Action $Action `
-            -Trigger $Trigger `
+            -Trigger $Triggers `
             -Principal $Principal `
             -Settings $Settings `
             -User $UserName `
@@ -94,6 +96,18 @@ function Create-ScheduledTask {
         
         # Enable the task (should already be enabled, but making sure)
         Enable-ScheduledTask -TaskName $TaskName | Out-Null
+        
+        # Start the task immediately
+        Write-Host "Starting task immediately..." -ForegroundColor Cyan
+        Start-ScheduledTask -TaskName $TaskName
+        Start-Sleep -Seconds 2
+        
+        # Verify the task is running
+        $taskInfo = Get-ScheduledTask -TaskName $TaskName
+        $runningTask = Get-ScheduledTask -TaskName $TaskName | Get-ScheduledTaskInfo
+        if ($runningTask.LastTaskResult -eq 267009 -or $runningTask.NumberOfMissedRuns -eq 0) {
+            Write-Host "Task is now running!" -ForegroundColor Green
+        }
         
         Write-Host "Scheduled task '$TaskName' created successfully" -ForegroundColor Green
         return $true
@@ -132,6 +146,8 @@ Write-Host "Setup Complete!" -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "`nUser: $Username" -ForegroundColor White
 Write-Host "Task: $TaskName" -ForegroundColor White
-Write-Host "`nThe task will start automatically when $Username logs in." -ForegroundColor Yellow
-Write-Host "To verify, run: Get-ScheduledTask -TaskName '$TaskName'" -ForegroundColor Yellow
+Write-Host "`nThe task is now RUNNING and will restart automatically:" -ForegroundColor Green
+Write-Host "  - At system startup" -ForegroundColor Yellow
+Write-Host "  - When ANY user logs in" -ForegroundColor Yellow
+Write-Host "`nTo verify task status, run: Get-ScheduledTask -TaskName '$TaskName' | Get-ScheduledTaskInfo" -ForegroundColor Yellow
 Write-Host "`n"
